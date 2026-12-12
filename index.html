@@ -1,0 +1,385 @@
+
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>آخر من بقي — النسخة الأولى</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d16;color:#fff;font-family:Tahoma,Arial,sans-serif;touch-action:none}
+#game{position:absolute;inset:0}
+#hud{position:absolute;top:12px;right:12px;left:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.panel{background:#07111dcc;border:1px solid #ffffff24;border-radius:14px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 8px 30px #0005}
+#brand{font-weight:800;font-size:15px;letter-spacing:.3px}
+#objective{font-size:12px;color:#d8e4f5;margin-top:4px}
+#hint{position:absolute;top:82px;left:50%;transform:translateX(-50%);font-size:12px;color:#d8e4f5;text-align:center;white-space:nowrap}
+#controls{position:absolute;bottom:18px;left:18px;display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:7px;direction:ltr}
+.ctrl{border:1px solid #ffffff40;background:#07111dcc;color:white;border-radius:15px;font-size:22px;font-weight:bold;backdrop-filter:blur(8px);touch-action:none;user-select:none}
+.ctrl:active,.ctrl.down{background:#315b83dd}
+#interact{position:absolute;bottom:28px;right:22px;width:76px;height:76px;border-radius:50%;border:2px solid #b7d8ff88;background:#102b46dd;color:#fff;font-weight:bold;font-size:13px;touch-action:none}
+#dialog{display:none;position:absolute;left:50%;bottom:120px;transform:translateX(-50%);width:min(560px,calc(100% - 30px));background:#081321ed;border:1px solid #9fc8f055;border-radius:18px;padding:16px 18px;box-shadow:0 15px 50px #0009}
+#speaker{font-weight:bold;color:#9fcfff;margin-bottom:8px}
+#line{font-size:15px;line-height:1.8}
+#continue{margin-top:12px;background:#315b83;color:#fff;border:0;border-radius:10px;padding:9px 18px;font-weight:bold}
+#toast{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#07111ddd;border:1px solid #ffffff33;border-radius:12px;padding:12px 18px;display:none;text-align:center}
+#footer{position:absolute;bottom:8px;right:12px;font-size:10px;color:#d4e0ef99;pointer-events:none}
+@media(min-width:800px){#controls{opacity:.75}.ctrl{width:54px;height:54px}#interact{width:70px;height:70px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="panel"><div id="brand">آخر من بقي <span style="color:#8ec5ff">| V1</span></div><div id="objective">المهمة: قابل فهد عند نهاية الشارع</div></div>
+ <div class="panel" style="font-size:12px">القصيم · 11:47 مساءً</div>
+</div>
+<div id="hint">استكشف الحي وابحث عن فهد</div>
+<div id="controls">
+ <button class="ctrl" data-key="ArrowLeft" style="grid-column:1;grid-row:1">◀</button>
+ <button class="ctrl" data-key="ArrowUp" style="grid-column:2;grid-row:1">▲</button>
+ <button class="ctrl" data-key="ArrowRight" style="grid-column:3;grid-row:1">▶</button>
+ <button class="ctrl" data-key="ArrowDown" style="grid-column:2;grid-row:2">▼</button>
+</div>
+<button id="interact">تفاعل</button>
+<div id="dialog"><div id="speaker">فهد</div><div id="line"></div><button id="continue">متابعة</button></div>
+<div id="toast"></div><div id="footer">نسخة تجريبية — تحكم بالأسهم أو WASD</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const mount=document.getElementById('game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101b2b);
+scene.fog=new THREE.Fog(0x101b2b,24,105);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,180);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+mount.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9bb9e8,0x30271e,1.25));
+
+const moon=new THREE.DirectionalLight(0xb7d0ff,2.0);
+moon.position.set(-18,28,12);
+moon.castShadow=true;
+scene.add(moon);
+
+const warm=new THREE.PointLight(0xffc77b,35,38);
+warm.position.set(0,7,-12);
+scene.add(warm);
+
+const mat=(color,rough=.85)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x343b42));
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.06;
+ground.receiveShadow=true;
+scene.add(ground);
+
+const road=new THREE.Mesh(new THREE.PlaneGeometry(11,100),mat(0x20262d));
+road.rotation.x=-Math.PI/2;
+road.position.set(0,.005,-24);
+scene.add(road);
+
+const sidewalkMat=mat(0x777a78),lineMat=mat(0xd6cba7);
+
+for(const x of [-6.4,6.4]){
+ let s=new THREE.Mesh(new THREE.BoxGeometry(1.8,.18,100),sidewalkMat);
+ s.position.set(x,.08,-24);
+ s.receiveShadow=true;
+ scene.add(s);
+}
+
+for(let z=12;z>-72;z-=8){
+ let dash=new THREE.Mesh(new THREE.BoxGeometry(.13,.018,3.5),lineMat);
+ dash.position.set(0,.025,z);
+ scene.add(dash);
+}
+
+function building(x,z,w,h,d,seed){
+ const colors=[0x9a8d7c,0xb1a28e,0x777b80,0xc0ad91,0x8a837a];
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(colors[seed%colors.length]));
+ b.position.set(x,h/2,z);
+ b.castShadow=true;
+ b.receiveShadow=true;
+ scene.add(b);
+
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.15,.22,d+.15),mat(0x514d49));
+ roof.position.set(x,h+.1,z);
+ scene.add(roof);
+
+ const front=x<0?x+w/2:x-w/2;
+
+ for(let yy=1.6;yy<h-1;yy+=2.5){
+  for(let zz=z-d/2+1.3;zz<z+d/2-.5;zz+=2.5){
+   const win=new THREE.Mesh(
+    new THREE.BoxGeometry(.08,1.05,.85),
+    new THREE.MeshStandardMaterial({
+     color:Math.random()>.45?0x25394b:0xd8b982,
+     emissive:Math.random()>.55?0x18283a:0x6b4820,
+     emissiveIntensity:.35
+    })
+   );
+   win.position.set(front,yy,zz);
+   scene.add(win);
+  }
+ }
+
+ const door=new THREE.Mesh(new THREE.BoxGeometry(.12,2.2,1.1),mat(0x49362a));
+ door.position.set(front,1.1,z);
+ scene.add(door);
+}
+
+let seed=1;
+for(let z=9;z>-70;z-=13){
+ building(-10,z,7,7+(seed%3)*1.5,9,seed++);
+ building(10,z-5,7,8+(seed%4),10,seed++);
+}
+
+function lamp(x,z){
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.11,5.8,8),mat(0x242b31));
+ pole.position.set(x,2.9,z);
+ pole.castShadow=true;
+ scene.add(pole);
+
+ const arm=new THREE.Mesh(new THREE.BoxGeometry(.9,.08,.08),mat(0x242b31));
+ arm.position.set(x+(x<0?.4:-.4),5.65,z);
+ scene.add(arm);
+
+ const bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,12,8),new THREE.MeshBasicMaterial({color:0xffd69a}));
+ bulb.position.set(x+(x<0?.8:-.8),5.55,z);
+ scene.add(bulb);
+
+ const l=new THREE.PointLight(0xffc77b,22,15,2);
+ l.position.copy(bulb.position);
+ scene.add(l);
+}
+
+for(let z=9;z>-65;z-=18){
+ lamp(-5.2,z);
+ lamp(5.2,z-8);
+}
+
+function makePerson(shirt,pants,skin=0xb77e5d){
+ const g=new THREE.Group();
+
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.75,5,10),mat(shirt));
+ torso.position.y=1.35;
+ torso.castShadow=true;
+ g.add(torso);
+
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),mat(skin));
+ head.position.y=2.12;
+ head.castShadow=true;
+ g.add(head);
+
+ const hair=new THREE.Mesh(new THREE.SphereGeometry(.325,16,8,0,Math.PI*2,0,Math.PI*.48),mat(0x171717));
+ hair.position.y=2.22;
+ g.add(hair);
+
+ for(const x of [-.19,.19]){
+  const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.65,4,8),mat(pants));
+  leg.position.set(x,.48,0);
+  leg.castShadow=true;
+  g.add(leg);
+ }
+
+ for(const x of [-.5,.5]){
+  const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.55,4,8),mat(shirt));
+  arm.position.set(x,1.35,0);
+  arm.rotation.z=x*.25;
+  g.add(arm);
+ }
+
+ return g;
+}
+
+const player=makePerson(0x202b39,0x171b22);
+player.position.set(0,0,7);
+scene.add(player);
+
+const friend=makePerson(0x526d58,0x252a30);
+friend.position.set(1.7,0,-29);
+friend.rotation.y=Math.PI;
+scene.add(friend);
+
+const marker=new THREE.Mesh(new THREE.ConeGeometry(.28,.65,12),new THREE.MeshBasicMaterial({color:0x79c8ff}));
+marker.position.set(1.7,3.25,-29);
+scene.add(marker);
+
+function car(x,z,color){
+ const g=new THREE.Group();
+
+ let body=new THREE.Mesh(new THREE.BoxGeometry(2,.7,4),mat(color));
+ body.position.y=.65;
+ g.add(body);
+
+ let top=new THREE.Mesh(new THREE.BoxGeometry(1.55,.65,1.9),mat(0x263440));
+ top.position.set(0,1.25,-.15);
+ g.add(top);
+
+ for(const wx of [-.85,.85]){
+  for(const wz of [-1.25,1.25]){
+   let w=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,12),mat(0x111111));
+   w.rotation.z=Math.PI/2;
+   w.position.set(wx,.35,wz);
+   g.add(w);
+  }
+ }
+
+ g.position.set(x,0,z);
+ scene.add(g);
+}
+
+car(-4.4,-8,0x6e777f);
+car(4.4,-43,0x6b342b);
+
+for(let i=0;i<90;i++){
+ const s=new THREE.Mesh(new THREE.SphereGeometry(.055,5,5),new THREE.MeshBasicMaterial({color:0xdce8ff}));
+ s.position.set((Math.random()-.5)*130,12+Math.random()*30,-90+Math.random()*45);
+ scene.add(s);
+}
+
+const dialog=document.getElementById('dialog');
+const line=document.getElementById('line');
+const speaker=document.getElementById('speaker');
+
+const script=[
+ ['فهد الثاني','أخيرًا جيت! حسبتك ضعت بالطريق.'],
+ ['فهد','أنا؟ أنت اللي مرسل الموقع غلط.'],
+ ['فهد الثاني','ياخي أرسلت لك اللوكيشن مرتين!'],
+ ['فهد','إيه، مرتين وكلها تطلعني عند بقالة.'],
+ ['فهد الثاني','المهم تعال، أبي أعرفك على واحد اسمه خالد.'],
+ ['فهد','خالد؟ وش عنده؟'],
+ ['فهد الثاني','ما أدري، بس أحس بتصير بينكم سالفة طويلة.']
+];
+
+let dialogIndex=0,met=false;
+
+function showLine(){
+ speaker.textContent=script[dialogIndex][0];
+ line.textContent=script[dialogIndex][1];
+ dialog.style.display='block';
+}
+
+document.getElementById('continue').onclick=()=>{
+ dialogIndex++;
+ if(dialogIndex<script.length){
+  showLine();
+ }else{
+  dialog.style.display='none';
+  met=true;
+  document.getElementById('objective').textContent='المهمة التالية: استكشف الحي';
+  toast('تم التعارف! بداية حكاية جديدة.');
+ }
+};
+
+function toast(t){
+ const el=document.getElementById('toast');
+ el.textContent=t;
+ el.style.display='block';
+ setTimeout(()=>el.style.display='none',2300);
+}
+
+const keys={};
+
+addEventListener('keydown',e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault();
+});
+
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+document.querySelectorAll('.ctrl').forEach(b=>{
+ const k=b.dataset.key.toLowerCase();
+ b.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  keys[k]=true;
+  b.classList.add('down');
+ });
+ ['pointerup','pointercancel','pointerleave'].forEach(ev=>{
+  b.addEventListener(ev,()=>{
+   keys[k]=false;
+   b.classList.remove('down');
+  });
+ });
+});
+
+const interact=()=>{
+ if(dialog.style.display==='block')return;
+
+ const dist=player.position.distanceTo(friend.position);
+
+ if(dist<4.3&&!met){
+  dialogIndex=0;
+  showLine();
+ }else if(dist<4.3&&met){
+  toast('فهد الثاني: يلا نروح نتمشى بالحي!');
+ }else{
+  toast('اقترب من فهد الثاني للتحدث معه.');
+ }
+};
+
+document.getElementById('interact').addEventListener('pointerdown',e=>{
+ e.preventDefault();
+ interact();
+});
+
+let yaw=0;
+let last=performance.now();
+
+function animate(now){
+ requestAnimationFrame(animate);
+
+ const dt=Math.min((now-last)/1000,.04);
+ last=now;
+
+ let forward=0,side=0;
+
+ if(keys['arrowup']||keys['w'])forward=1;
+ if(keys['arrowdown']||keys['s'])forward=-1;
+ if(keys['arrowleft']||keys['a'])side=-1;
+ if(keys['arrowright']||keys['d'])side=1;
+
+ const moving=forward!==0||side!==0;
+
+ if(moving){
+  const v=new THREE.Vector3(side,0,-forward).normalize();
+  player.position.addScaledVector(v,dt*5.2);
+  player.position.x=THREE.MathUtils.clamp(player.position.x,-4.4,4.4);
+  player.position.z=THREE.MathUtils.clamp(player.position.z,-65,12);
+  player.rotation.y=Math.atan2(v.x,v.z)+Math.PI;
+ }
+
+ const target=new THREE.Vector3(player.position.x,2.1,player.position.z+6.5);
+
+ camera.position.lerp(
+  new THREE.Vector3(player.position.x,5.1,player.position.z+8.5),
+  1-Math.pow(.001,dt)
+ );
+
+ camera.lookAt(target);
+ marker.position.y=3.25+Math.sin(now*.003)*.18;
+ renderer.render(scene,camera);
+}
+
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
