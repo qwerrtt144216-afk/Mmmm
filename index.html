@@ -364,7 +364,7 @@ function animate(now){
  const target=new THREE.Vector3(player.position.x,1.25,player.position.z-1.5);
 
  camera.position.lerp(
-new THREE.Vector3(player.position.x,4.2,player.position.z+7.0),
+ new THREE.Vector3(player.position.x,4.2,player.position.z+7.0),
   1-Math.pow(.001,dt)
  );
 
